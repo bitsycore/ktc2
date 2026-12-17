@@ -535,6 +535,13 @@ allocations, retains and releases, written to `build/integration/arc-stats.txt`)
 - **A class declared in an inline function with reified type parameters** (`object : I { ... T::class ... }`) is a
   class of its own for each expansion, as a local class always is; its members read the reified parameters as that
   expansion has them (`mLocalReified`), where the class's own arguments are erased to `Any`.
+- **References to a property** (`::top`, `x::name`, with bound context arguments) are equal when they refer to the
+  same property and hold equal bound values, as function references are: the closures of their getter and setter
+  are registered as references (`referenceTarget`), and `Reference0` and `Reference1` compare name and getter. A
+  bound value of a value class is compared and hashed through its box, as `==` on it is.
+- **A `fun interface` made of a function value** (`SamInterface(f)`) passes the method's context parameters first,
+  as the function type has them.
+- **An initializer of a global that never gives a value** (`val x: String = run { throw ... }`) is only evaluated.
 - **The companion object of a class** is made by the first object of the class, after the constructor's arguments
   are evaluated and before its allocation, as Kotlin/Native initializes a class; the JVM does it before the arguments
   (`tests/integration/native/ClassInitializerOrder`).
@@ -866,6 +873,15 @@ files are written only when their text changes, so that CMake's own build is inc
 optimization the objects hold the compiler's code and the link optimizes them as one program (ThinLTO with
 clang, `-flto=auto` with gcc). What a translation still costs every time, in the process that stays: the
 program's own files resolved, the whole converted to IR and translated to C (1.5 s for the release's demo).
+
+The language: ktc2 compiles with what Kotlin 2.5 still calls experimental and its standard library uses
+(`kLanguageOptions` in `K2Frontend.kt`: companion blocks and extensions, collection literals, full value classes), and
+with the features a module names in `language` (`+ContextParameters`, `-Feature`; the property `ktc2.language`). A
+single command passes them as `-XXLanguage:`. In a process that keeps the library (the suite, the compiler process)
+they are the program's part's only: the library was resolved without them, and its configuration is copied for the
+program with the features on top (`PhasedCompiler.withFeatures`), so that a program of another language does not
+resolve the library again. The suite gives a box test's `// LANGUAGE:` the same way, a group for each set of features
+in a folder.
 
 Settings (`Settings.kt`) each come from the first of: the command (`--set key=value`, or the option
 that stands for it), the environment (`KTC2_...`), the configuration file (`KTC2_CONFIG`, else

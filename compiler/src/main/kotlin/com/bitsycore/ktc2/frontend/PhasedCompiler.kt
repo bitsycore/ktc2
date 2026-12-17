@@ -95,6 +95,27 @@ internal object PhasedCompiler {
 	}
 
 	/**
+	 * The language settings of [inConfiguration] with [inFeatures] (`+Feature`, `-Feature`) on top: the program's own,
+	 * where the library kept was resolved without them.
+	 */
+	private fun withFeatures(inConfiguration: CompilerConfiguration, inFeatures: List<String>): LanguageVersionSettingsImpl {
+		val vSettings = inConfiguration.languageVersionSettings as LanguageVersionSettingsImpl
+		fun <T> field(inName: String): T {
+			val vField = LanguageVersionSettingsImpl::class.java.getDeclaredField(inName)
+			vField.isAccessible = true
+			@Suppress("UNCHECKED_CAST")
+			return vField.get(vSettings) as T
+		}
+		val vFeatures = HashMap(field<Map<LanguageFeature, LanguageFeature.State>>("specificFeatures"))
+		for (vEach in inFeatures) {
+			val vName = vEach.removePrefix("+").removePrefix("-")
+			val vFeature = LanguageFeature.entries.firstOrNull { it.name == vName } ?: throw IllegalArgumentException("no language feature $vName")
+			vFeatures[vFeature] = if (vEach.startsWith("-")) LanguageFeature.State.DISABLED else LanguageFeature.State.ENABLED
+		}
+		return LanguageVersionSettingsImpl(vSettings.languageVersion, vSettings.apiVersion, field("analysisFlags"), vFeatures)
+	}
+
+	/**
 	 * The library as the front end left it: what [key] says it was made from (the standard library, and the modules of
 	 * the program it was made for), and what a program is added to; [programs]: how many were.
 	 */
@@ -117,7 +138,7 @@ internal object PhasedCompiler {
 	 * not the one this process already holds ([inLibraryKey] tells them apart).
 	 */
 	@Synchronized
-	fun compileOnLibrary(inLibraryArguments: List<String>, inLibraryKey: String, inProgram: List<File>): ExitCode {
+	fun compileOnLibrary(inLibraryArguments: List<String>, inLibraryKey: String, inProgram: List<File>, inFeatures: List<String> = emptyList()): ExitCode {
 		var vLibrary = mLibraries.firstOrNull { it.key == inLibraryKey }
 		var vSince = System.nanoTime()
 		fun lap(inWhat: String) {
@@ -156,6 +177,7 @@ internal object PhasedCompiler {
 			val vConfiguration = vLibrary.frontend.configuration.copy()
 			vConfiguration.put(CommonConfigurationKeys.MESSAGE_COLLECTOR_KEY, vCollector)
 			vConfiguration.diagnosticsCollector = DiagnosticsCollectorImpl()
+			if (inFeatures.isNotEmpty()) vConfiguration.languageVersionSettings = withFeatures(vConfiguration, inFeatures)
 			val vOutputs = vLibrary.frontend.frontendOutput.outputs
 			val vAbove = vOutputs.last().session.moduleData
 			val vModule = FirSourceModuleData(Name.special("<program>"), vAbove.dependencies, listOf(vAbove), vAbove.friendDependencies, vAbove.platform, false)

@@ -1,0 +1,1 @@
+Declares the annotation kotlin.internal.ImplicitIntegerCoercion itself, in the package kotlin.internal: the suite moves each file of a box test into a package of its own, and the four tests that declare it would clash in one group.

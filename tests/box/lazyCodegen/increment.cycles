@@ -1,0 +1,1 @@
+An A holds itself (`var prop = this`): a cycle of the program's own, which Kotlin/Native's collector frees and reference counting leaves.

@@ -888,6 +888,10 @@ public open class Reference0<V>(name: String, private val mGetter: () -> V) : Re
 	override fun getDelegate(): Any? = unavailable()
 	override val getter: kotlin.reflect.KProperty0.Getter<V> get() = unavailable()
 	override fun call(vararg args: Any?): V = mGetter()
+
+	/** Two references to one property, with equal bound values (a receiver, context arguments), are equal. */
+	override fun equals(other: Any?): Boolean = this === other || other is Reference0<*> && name == other.name && mGetter == other.mGetter
+	override fun hashCode(): Int = name.hashCode() * 31 + mGetter.hashCode()
 }
 
 /** `Class::property`: a `KProperty1`, read on the receiver given through [mGetter]. */
@@ -899,6 +903,10 @@ public open class Reference1<T, V>(name: String, private val mGetter: (T) -> V) 
 	override val getter: kotlin.reflect.KProperty1.Getter<T, V> get() = unavailable()
 	@Suppress("UNCHECKED_CAST")
 	override fun call(vararg args: Any?): V = mGetter(args[0] as T)
+
+	/** Two references to one property, with equal bound values (context arguments), are equal. */
+	override fun equals(other: Any?): Boolean = this === other || other is Reference1<*, *> && name == other.name && mGetter == other.mGetter
+	override fun hashCode(): Int = name.hashCode() * 31 + mGetter.hashCode()
 }
 
 /** A reference to a `var`: a `KMutableProperty0`, written through [mSetter]. */

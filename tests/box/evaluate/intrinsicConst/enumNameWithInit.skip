@@ -1,0 +1,1 @@
+boxTest: with IntrinsicConstEvaluation, `EnumClass.OK.name` is folded to its constant by the back end's lowering, without initializing the enum class; ktc2 initializes it (the JVM back end's ConstEvaluationLowering, which ktc2 does not run)

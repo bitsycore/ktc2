@@ -1373,6 +1373,20 @@ A line for each item of `PLAN.md` that is done; how it works is in `DESIGN.md`.
   removed (none taken). The compiler's changes are of Wasm, JavaScript, Compose and Lombok, and one of Kotlin/Native
   that leaves out the empty initialization of `Number` and `AbstractCollection` (no output changes). ktc2 built and
   passed the whole suite as it was; `PhasedCompiler.kt` needed nothing.
+- 2026-12-06, `PLAN.md` 2.2: the box tests of a language feature (`// LANGUAGE:`, `select_box.py --language`: 609
+  taken, 557 running). A module's `language` (`+ContextParameters`) and the property `ktc2.language` give the Kotlin
+  compiler features, `-XXLanguage:` for a single command and, with the library kept, the program's part only
+  (`PhasedCompiler.withFeatures`); the suite makes a group for each set of features of a folder. They found:
+  `context(a) { }` and `contextOf()` (two files of the standard library added); references to a property with equal
+  bound values (context arguments, a receiver) not equal, as their getter's closure was not a reference; a reference
+  bound to a value of a value class compared as the same object only; a `fun interface` whose method has context
+  parameters, made of a function value, calling it without them; and a global whose initializer throws
+  (`val x: String = run { throw ... }`) stored a value that never was (bad C). Left out: `StrictEquals` (the compiler
+  allows it in its own tests only), `MultiPlatformProjects` (item 2 first), `DONT_TARGET_EXACT_BACKEND: NATIVE`.
+  Skipped or pending, each a `PLAN.md` item: the initialization of `companion { }` blocks and of companions with their
+  superclasses', value classes that extend value classes, `IntrinsicConstEvaluation` of an enum entry's name, and what
+  the JVM's front end refuses (`Array<Nothing?>`). Two tests whose objects hold themselves have a `.cycles`, honored
+  now when the tests are listed too.
 - 2026-11-23, `PLAN.md` 2.1, what that commit left: the companion object of a `@SimpleEnum` started the enum's entries
   as objects, through a constructor a C `enum` does not have (the importer crashed on `tests/ktc2/values`; its entries
   are constants: `regressions/SimpleEnumCompanion.kt`); `box/basics/unchecked_cast8` (an object through an unchecked

@@ -38,6 +38,16 @@ private const val kErrorCountProperty = "ktc2.errorCount"
 
 /** The experimental language features programs may use; given to both the C and the JVM reference compilation. */
 private val kLanguageOptions = listOf("-Xcompanion-blocks-and-extensions", "-Xcollection-literals", "-Xfull-value-classes")
+/**
+ * System property: the language features a program is compiled with on top of [kLanguageOptions], one a line,
+ * `+Feature` or `-Feature` (`-XXLanguage:`); a module's `language`, or a box test's `// LANGUAGE:`.
+ */
+const val kLanguageProperty = "ktc2.language"
+
+/** The features of [kLanguageProperty]. */
+fun languageFeatures(): List<String> =
+	System.getProperty(kLanguageProperty)?.split('\n', ',', ' ')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
 private const val kCompilerOptsProperty = "ktc2.compilerOpts"
 private const val kLinkerOptsProperty = "ktc2.linkerOpts"
 
@@ -261,6 +271,8 @@ object K2Frontend {
 			// blocks and companion extensions, collection literals (`[1, 2, 3]`), full value classes.
 			// The standard library's own sources use the first two.
 			addAll(kLanguageOptions)
+			// The program's own features: with a library kept, they are its part's only (PhasedCompiler).
+			if (!vKeepsLibrary) languageFeatures().forEach { add("-XXLanguage:$it") }
 			// Where the Kotlin compiler writes what a JVM compilation leaves (its module file), which ktc2 never reads: not the
 			// program's output.
 			add("-d"); add(File(kLibraryDir, "jvm-unused").path)
@@ -281,7 +293,7 @@ object K2Frontend {
 			vKeepsLibrary -> {
 				// The library is the same while its files (the modules' with it) and the options are.
 				val vKey = vArgs.joinToString(";") + (vLibrary + vWithLibrary).joinToString("") { ";${it.length()} ${it.lastModified()}" }
-				PhasedCompiler.compileOnLibrary(vArgs, vKey, vOnTop)
+				PhasedCompiler.compileOnLibrary(vArgs, vKey, vOnTop, languageFeatures())
 			}
 			else -> K2JVMCompiler().exec(System.err, *vArgs.toTypedArray())
 		}

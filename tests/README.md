@@ -154,10 +154,16 @@ that returns "OK". The suite compiles them by folder, a group each: each file co
 what they import (`import helpers.*`: `EmptyContinuation`, `handleResultContinuation`,
 `StateMachineChecker`), from `compiler/testData/diagnostics/helpers/coroutines`.
 
-`box/coroutines/` has the tests of `codegen/box/coroutines` that `tools/select_box.py` takes:
-not those marked for one back end or ignored on Kotlin/Native, not those of several files or
-modules (`// FILE:`), not those that need options of the language (`// LANGUAGE:`), and not those
-that use the JDK or the JVM's `TailCallOptimizationChecker`. 425 were taken, 384 pass.
+`tools/select_box.py` takes the tests of a folder of `codegen/box` that Kotlin/Native runs: not those marked for
+one back end, ignored on Native (`IGNORE_BACKEND`, `DONT_TARGET_EXACT_BACKEND`), or that use the JDK, JavaScript or
+the JVM's `TailCallOptimizationChecker`. By default those of one file; with `--several` those of several files or
+modules (`// FILE:`, `// MODULE:`), written apart by the suite; with `--language` those of a language feature
+(`// LANGUAGE: +ContextParameters`), compiled with it on both sides, a group for each set of features in a folder
+(`box/contextParameters +ContextParameters`). Those of `MultiPlatformProjects` wait for modules compiled apart, and
+`StrictEquals` is a feature the compiler allows its own tests only. 6,913 are taken (949 of several files, 557 of a
+language feature).
+
+The coroutines' tests were the first taken (425).
 
 They found, all fixed:
 - a coroutine resumed inside the call that suspended it (`resume` in
@@ -175,11 +181,11 @@ They found, all fixed:
 - a parameter of type `Unit` (`(T) -> Unit` with `T = Unit`, `fun f(u: Unit)`), and `==`
   between a `String` and an `Any?` (not about coroutines either).
 
-`box/pending/` held the 41 that did not pass at first; every one passes since 2026-11-21 (`docs/HISTORY.md`). It
-holds two now, each with a `.pending` that says why: `callableReference/function/genericCallableReferenceArgumentsNonJVM.kt`
-(the JVM's front end infers a reified type with `java.io.Serializable`, which Native does not have) and
-`annotations/instances/annotationFromStdlib.kt` (an instance of an annotation class of the standard library, whose class
-ktc2 does not compile). Six of the 41 have `.cycles`: they keep their own continuation in a
+`box/pending/` holds what does not pass yet, 50 tests, each with a `.pending` that says why (`PLAN.md` 2.2): most
+of several modules that need each module compiled apart, value classes that inherit from abstract or sealed ones
+(`fullValueClasses`), the order of companion objects with their superclasses', Native's internal intrinsics of
+`@Volatile`, what the JVM's front end refuses (`Array<Nothing?>`) or infers as the JVM (`java.io.Serializable`), and
+tests that declare something in a `kotlin.*` package. Six of the 41 have `.cycles`: they keep their own continuation in a
 variable or a list their coroutine holds (the three `*WithHandleResult`, `boxReturnValueOfSuspendLambda` twice,
 `intrinsicSemantics/resultExceptionOrNullInLambda`). `featureIntersection/suspendFunctionAsSupertypeIsCheckWithArity`
 fails on the JVM by design (`.native`).

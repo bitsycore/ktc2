@@ -1442,6 +1442,9 @@ class CEmitter(private val mModule: KModule) {
 				is KSet if isVoid(inStatement.local.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
 				// A value that never comes (a call that always throws: `arg: String = TODO()`) is only evaluated.
 				is KSet if isVoid(inStatement.value.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
+				// A store of what never gives a value (an initializer that throws: `val x: String = run { throw ... }`): only evaluated.
+				is KGlobalSet if isVoid(inStatement.value.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
+				is KFieldSet if isVoid(inStatement.value.type) -> line(inDepth, "(void)(${bare(expr(inStatement.value))});")
 				is KLet if inStatement.init?.type?.let { isVoid(it) } == true -> {
 					statement(KLet(inStatement.local, null), inDepth)
 					line(inDepth, "(void)(${bare(expr(inStatement.init!!))});")

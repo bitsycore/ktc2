@@ -1,0 +1,1 @@
+boxTest: the properties of companion { } blocks are initialized with the file, not with the class's companion object in program order on the class's first use (PLAN.md 2.2)

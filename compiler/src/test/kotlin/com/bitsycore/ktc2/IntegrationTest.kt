@@ -238,6 +238,10 @@ abstract class IntegrationPart(private val mShard: Int) {
 		var jvmExtra: List<File> = emptyList()
 		/** Options of the JVM compilation, and the jars of the libraries for the JVM. */
 		var jvmOptions: List<String> = emptyList()
+		/** The language features of the whole group, `+Feature` or `-Feature` (a box test's `// LANGUAGE:`). */
+		var language: List<String> = emptyList()
+		/** Whether the group runs with assertions on (`-ea`, a box test's `// ASSERTIONS_MODE: always-enable`). */
+		var assertions = false
 		var jvmJars: String = ""
 		/** The bundled modules the tests are of, for their settings (weak, cycles...). */
 		var modules: List<com.bitsycore.ktc2.ModuleFile> = emptyList()
@@ -279,6 +283,16 @@ abstract class IntegrationPart(private val mShard: Int) {
 
 	/** A box test the compiler's own suite does not run on the JVM. */
 	private val kIgnoredOnJvm = Regex("""(?m)^// (IGNORE_BACKEND(_K2)?|DONT_TARGET_EXACT_BACKEND): .*\bJVM(_IR)?\b""")
+
+	/** A box test that runs with assertions on (`// ASSERTIONS_MODE: always-enable`): `-ea` in C and on the JVM. */
+	private val kAssertionsOn = Regex("""(?m)^// ASSERTIONS_MODE: always-enable""")
+
+	/** What the name of a group of such tests says. */
+	private const val kAssertions = "assertions"
+
+	/** The language features a box test is compiled with (`// LANGUAGE: +ContextParameters -ProhibitX`), in order. */
+	private fun languageOf(inText: String): List<String> =
+		Regex("""(?m)^// LANGUAGE: *(.*)$""").findAll(inText).flatMap { it.groupValues[1].trim().split(Regex("[\\s,]+")) }.filter { it.isNotEmpty() }.distinct().sorted().toList()
 
 	/** What a box test opts in to (`// OPT_IN: kotlin.ExperimentalStdlibApi`). */
 	private val kOptIn = Regex("""(?m)^// OPT_IN: (.*)$""")
@@ -375,14 +389,19 @@ abstract class IntegrationPart(private val mShard: Int) {
 		val vFolders = vRoot.walkTopDown().onEnter { it.name != "pending" && it.name != "helpers" && it.name != "directives" }.filter { it.isDirectory }
 			.filter { vFolder -> vFolder.listFiles { vFile -> vFile.isFile && vFile.extension == "kt" }?.isNotEmpty() == true }.sortedBy { it.path }.toList()
 		val vGroups = ArrayList<TestGroup>()
-		for (vFolder in vFolders) {
-			val vFiles = vFolder.listFiles { vFile -> vFile.isFile && vFile.extension == "kt" }!!.sortedBy { it.name }
+		for (vFolder in vFolders) for ((vLanguage, vFiles) in vFolder.listFiles { vFile -> vFile.isFile && vFile.extension == "kt" }!!.sortedBy { it.name }
+			.groupBy { languageOf(it.readText()) + (if (kAssertionsOn.containsMatchIn(it.readText())) listOf(kAssertions) else emptyList()) }.entries.sortedBy { it.key.joinToString(" ") }) {
+			// The tests of a language feature (`// LANGUAGE: +ContextParameters`) are a group of their own, compiled with it.
 			val (vAllTests, vOthers) = split(vFiles) ?: continue
 			// A test the compiler's own suite leaves out on the JVM (`// IGNORE_BACKEND: JVM`, what the JVM's front end refuses)
 			// is compiled in C only, decided by its own `box()`, as Kotlin/Native's runtime tests are.
 			val (vCOnly, vTests) = vAllTests.partition { isNotForJvm(it.readText()) }
 			val vRelative = vFolder.relativeTo(vRoot).invariantSeparatorsPath
-			val vGroup = TestGroup("box/$vRelative", vFolder, "box-" + vRelative.replace('/', '-'), vTests, vOthers + vHelpers)
+			val vGroup = TestGroup("box/$vRelative" + vLanguage.joinToString("") { " $it" }, vFolder,
+				"box-" + vRelative.replace('/', '-') + (if (vLanguage.isEmpty()) "" else "-l" + Integer.toHexString(vLanguage.hashCode())), vTests, vOthers + vHelpers)
+			vGroup.language = vLanguage - kAssertions
+			vGroup.jvmOptions = vGroup.language.map { "-XXLanguage:$it" }
+			vGroup.assertions = kAssertions in vLanguage
 			// Each file in a package of its own (they all declare `box()`), with a test that calls it: as its `main` did.
 			for (vFile in vAllTests + vOthers) {
 				val vPackage = "boxtest." + (vRelative + "/" + vFile.nameWithoutExtension).split('/', '-', '.').joinToString(".") { vPart ->
@@ -726,6 +745,8 @@ abstract class IntegrationPart(private val mShard: Int) {
 		System.setProperty(com.bitsycore.ktc2.frontend.kTestModeProperty, "true")
 		System.setProperty(com.bitsycore.ktc2.frontend.kTestExcludeProperty, vExcluded.joinToString("\n"))
 		System.setProperty("ktc2.main", com.bitsycore.ktc2.frontend.kTestEntryPoint)
+		if (inGroup.language.isNotEmpty()) System.setProperty(com.bitsycore.ktc2.frontend.kLanguageProperty, inGroup.language.joinToString("\n"))
+		if (inGroup.assertions) System.setProperty("ktc2.copt", "-DKTC2_ASSERTIONS")
 		// The program's own files are the tests and the C side's helpers: the modules' (kotlin-test's among them) go with the library.
 		mOwnSources = vSources + inGroup.cExtra
 		val vTimes = ArrayList<String>()
@@ -755,7 +776,7 @@ abstract class IntegrationPart(private val mShard: Int) {
 			vCompiled = vTimes.last().substringAfter('=').toLong()
 		} finally {
 			mOwnSources = null
-			listOf("ktc2.weak", "ktc2.acyclic", "ktc2.cycles", "ktc2.rings", "ktc2.moduleOptIn", "ktc2.main",
+			listOf("ktc2.weak", "ktc2.acyclic", "ktc2.cycles", "ktc2.rings", "ktc2.moduleOptIn", "ktc2.main", com.bitsycore.ktc2.frontend.kLanguageProperty, "ktc2.copt",
 				com.bitsycore.ktc2.frontend.kTestModeProperty, com.bitsycore.ktc2.frontend.kTestExcludeProperty).forEach { System.clearProperty(it) }
 		}
 		val vSuiteFiles = suiteFiles(vOutDir).mapValues { (_, vPath) -> originalOf(vPath) }
@@ -794,13 +815,17 @@ abstract class IntegrationPart(private val mShard: Int) {
 		// The JVM: the same tests, the list of the C program, compared test by test.
 		val vJvm: Map<String, TestOutcome>? = if ("jvm" !in kSteps || mCategory in kNoJvm || mCategory == "all") null else {
 			val vList = File(vOutDir, "tests-list.txt")
+			// Its globals are made even to list the tests: one that holds itself (`.cycles`) is no failure there either.
+			mAllowsLeaks = File(vOutDir, "cycles-allowed").isFile
 			vList.writeText(run(listOf(vExe.absolutePath, "--ktest_list_tests"), File(".")))
+			mAllowsLeaks = false
 			val vJvmDir = File(vOutDir, "jvm").apply { deleteRecursively() }
 			val vClasspath = listOf(K2Frontend.userClasspath(), kKotlinTestJar, inGroup.jvmJars).filter { it.isNotEmpty() }.joinToString(File.pathSeparator)
 			assertTrue(K2Frontend.compileJvm(vSources + inGroup.jvmExtra + kJvmTestSupport, vJvmDir, inGroup.jvmOptions + listOf("-classpath", vClasspath)), "kotlinc failed on ${inGroup.name}")
 			lap("jvmCompile")
 			val vJava = File(System.getProperty("java.home"), "bin/java").path
-			val vOut = run(listOf(vJava, "-Dstdout.encoding=UTF-8", "-Duser.language=en", "-Duser.country=US", "-cp", vJvmDir.path + File.pathSeparator + vClasspath, "ktc2.suite.Ktc2JvmTestRunnerKt", vList.path), File("."), inAllowsFailure = true)
+			val vOut = run(listOf(vJava, "-Dstdout.encoding=UTF-8", "-Duser.language=en", "-Duser.country=US") + (if (inGroup.assertions) listOf("-ea") else emptyList()) +
+				listOf("-cp", vJvmDir.path + File.pathSeparator + vClasspath, "ktc2.suite.Ktc2JvmTestRunnerKt", vList.path), File("."), inAllowsFailure = true)
 			lap("jvmRun")
 			File(vOutDir, "jvm.out").writeText(vOut)
 			outcomesOf(vOut)
@@ -883,6 +908,9 @@ abstract class IntegrationPart(private val mShard: Int) {
 		System.setProperty("ktc2.cycles", vProject.cycles.joinToString("\n"))
 		System.setProperty("ktc2.rings", vProject.rings.joinToString("\n"))
 		System.setProperty("ktc2.moduleOptIn", vProject.optIn.joinToString("\n"))
+		// The language features its modules name (`language`), on both sides.
+		if (vProject.language.isNotEmpty()) System.setProperty(com.bitsycore.ktc2.frontend.kLanguageProperty, vProject.language.joinToString("\n"))
+		mJvmOptions = vProject.language.map { "-XXLanguage:$it" }
 		// As a command compiles it: the modules' files with the library, the program's own on top.
 		mOwnSources = vProject.ownSources
 		// Its own files, for the log to show under it (build.gradle.kts): what it was compiled from besides its modules.
@@ -898,6 +926,8 @@ abstract class IntegrationPart(private val mShard: Int) {
 			System.clearProperty("ktc2.cycles")
 			System.clearProperty("ktc2.rings")
 			System.clearProperty("ktc2.moduleOptIn")
+			System.clearProperty(com.bitsycore.ktc2.frontend.kLanguageProperty)
+			mJvmOptions = emptyList()
 			mJvmExcluded = { false }
 			mJvmClasspath = ""
 		}

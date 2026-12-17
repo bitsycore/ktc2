@@ -1,0 +1,1 @@
+A lateinit property of a value class of several fields (FullValueClasses, experimental in Kotlin 2.5): ktc2 lays it out as a struct, which has no null to say it is not set yet.

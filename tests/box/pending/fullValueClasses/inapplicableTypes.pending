@@ -1,0 +1,1 @@
+A value class of a Unit property (FullValueClasses, experimental in Kotlin 2.5): a struct field of type Unit, which ktc2 does not lay out.

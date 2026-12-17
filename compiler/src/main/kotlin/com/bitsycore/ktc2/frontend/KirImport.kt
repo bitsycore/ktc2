@@ -2492,6 +2492,17 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 		fun isNull(inValue: KExpr): KExpr = KRefEquals(inValue, KNull(KObjType))
 		fun asParam(inValue: KExpr, inIndex: Int): KExpr = if (inValue.type == vDispatcher.params[inIndex].type) inValue else KRefCast(inValue, vDispatcher.params[inIndex].type)
 		val vBody = ArrayList<KStmt>()
+		// A value class's value (a struct) compared or hashed as its box is: through the class's own `equals` and `hashCode`.
+		var vBoxes = 0
+		fun boxed(inValue: KExpr, inStruct: KStruct): KExpr {
+			val vBox = boxFor(inStruct)
+			instantiate(vBox)
+			val vObject = KLocal("boxed${vBoxes++}", KClassType(vBox))
+			vBody += KLet(vObject, KAlloc(vBox))
+			vBody += KFieldSet(KRead(vObject), vBox.fields[0], inValue)
+			return KRead(vObject)
+		}
+		fun isBoxable(inType: KType): Boolean = inType is KStructType && simpleEnumOf(inType.struct) == null
 		val vFunction = if (inName == "equals") {
 			val vOther = KLocal("other", KObjType)
 			val vSame = KLocal("same", KClassType(inClass))
@@ -2510,7 +2521,9 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 						KIf(isNull(vTheirs), vNo, emptyList()),
 						KIf(KUnary(KUnaryOp.NOT, KCall(vDispatcher, listOf(asParam(vMine, 0), asParam(vTheirs, 1))), vBool), vNo, emptyList()),
 					), emptyList())
-					// A value of another kind (a struct, a number that may be null): the same object only.
+					is KStructType if isBoxable(vType) ->
+						KIf(KUnary(KUnaryOp.NOT, KCall(vDispatcher, listOf(asParam(boxed(vMine, vType.struct), 0), asParam(boxed(vTheirs, vType.struct), 1))), vBool), vNo, emptyList())
+					// A value of another kind (a number that may be null): the same object only.
 					else -> KIf(KRefEquals(KRead(vSelf), KRead(vOther), negated = true), vNo, emptyList())
 				}
 			}
@@ -2529,6 +2542,7 @@ class KirImporter(internal val mBuiltIns: IrBuiltIns) {
 						else -> KConvert(vValue, vType.prim, KPrim.INT)
 					}
 					is KRefType -> KSelect(isNull(vValue), KConst(0, vInt), KCall(vDispatcher, listOf(asParam(vValue, 0))), vInt)
+					is KStructType if isBoxable(vType) -> KCall(vDispatcher, listOf(asParam(boxed(vValue, vType.struct), 0)))
 					else -> KConst(0, vInt)
 				}
 				vBody += KSet(vHash, KBinary(KBinaryOp.ADD, KBinary(KBinaryOp.MUL, KRead(vHash), KConst(31, vInt), KPrim.INT, vInt), vPart, KPrim.INT, vInt))

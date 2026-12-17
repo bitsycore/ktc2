@@ -7,6 +7,8 @@ commonMain/kotlin/SequencesH.kt
 commonMain/generated/_Collections.kt
 commonMain/kotlin/text/Appendable.kt
 commonMain/kotlin/text/StringBuilder.kt
+commonMain/kotlin/contextParameters/Context.kt
+commonMain/kotlin/contextParameters/ContextOf.kt
 commonMain/kotlin/collections/AbstractCollection.kt
 commonMain/kotlin/collections/AbstractIterator.kt
 commonMain/kotlin/collections/AbstractList.kt

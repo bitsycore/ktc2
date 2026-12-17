@@ -1,0 +1,3 @@
+name     = "context-parameters"
+# Context parameters, as of Kotlin 2.5 a language feature a program asks for: the module's `language`.
+language = ["+ContextParameters", "+CallableReferencesToContextual"]

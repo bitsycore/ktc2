@@ -28,6 +28,7 @@ const val kModuleFileName = "module.ktc2.toml"
  * cycles       = ["a.A.f -> b.B.g -> c.C.h"]   # cycles that are its design (C's h holds the A): freed together
  * rings        = ["a.Head: a.Node"]          # classes whose objects form rings, the head first: a ring only they hold is freed
  * optIn        = ["kotlinx.cinterop.ExperimentalForeignApi"]   # what its sources are compiled opted in to
+ * language     = ["+ContextParameters"]  # language features the program is compiled with (`-XXLanguage:`)
  * version      = "0.9.3"                 # the version of the library it takes as it is
  * upstream     = ["core = org.jetbrains.kotlinx:kotlinx-io-core",   # where that library's sources come from
  *                 "src = git:https://github.com/user/lib.git@v${version}"]
@@ -104,6 +105,7 @@ class ModuleFile(val directory: File, inText: String) {
 	 */
 	val rings: List<String> get() = mValues["rings"] ?: emptyList()
 	val optIn: List<String> get() = mValues["optIn"] ?: emptyList()
+	val language: List<String> get() = mValues["language"] ?: emptyList()
 	val version: String? get() = mValues["version"]?.firstOrNull()
 	val upstream: List<String> get() = mValues["upstream"] ?: emptyList()
 	val jvm: List<String> get() = mValues["jvm"] ?: emptyList()
@@ -529,6 +531,9 @@ class Project(val name: String, val executable: String, val main: String?) {
 	/** The opt-ins the modules name in `optIn`, as their builds give them to the compiler (`-opt-in`). */
 	val optIn = ArrayList<String>()
 
+	/** The language features the modules name in `language` (`+Feature`, `-Feature`). */
+	val language = ArrayList<String>()
+
 	/**
 	 * Options for the linker: [linkerOpts] when the program is built with CMake, where a module
 	 * that has a CMake file does its own linking, [directLinkerOpts] when the C compiler is called.
@@ -597,6 +602,7 @@ fun loadProject(inRoot: ModuleFile, inOutDir: File): Project? {
 		vProject.cycles += inModule.cycles
 		vProject.rings += inModule.rings
 		vProject.optIn += inModule.optIn
+		vProject.language += inModule.language
 		val vCMake = inModule.cmake?.let { File(inModule.directory, it) }
 		if (vCMake != null) {
 			if (!vCMake.isFile) return fail("module '${inModule.name}': no such CMake file '${inModule.cmake}'")

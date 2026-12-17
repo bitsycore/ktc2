@@ -1,10 +1,12 @@
 """Copies the box tests of a directory that every back end runs, Native's included, unchanged.
-Usage: python -I select_box.py [--several] <source dir> <target dir>
+Usage: python -I select_box.py [--several] [--language] <source dir> <target dir>
 With --several, only the tests of several files (`// FILE:`, `// MODULE:`), which the suite writes apart, each file
-of Kotlin."""
+of Kotlin. With --language, only the tests of a language feature (`// LANGUAGE: +Feature`), which the suite compiles
+with it, a group for each set of features; those of `MultiPlatformProjects` wait for modules compiled apart."""
 import os, re, shutil, sys
 vArgs = [a for a in sys.argv[1:] if not a.startswith("--")]
 vSeveral = "--several" in sys.argv
+vLanguage = "--language" in sys.argv
 vSource, vTarget = vArgs[0], vArgs[1]
 vTaken, vLeft = 0, {}
 def leave(inWhy):
@@ -21,7 +23,15 @@ for vRoot, _, vFiles in os.walk(vSource):
 		vTarget_ = re.search(r"(?m)^// TARGET_BACKEND: (.*)$", vText)
 		if vTarget_ and "NATIVE" not in vTarget_.group(1): leave("one back end"); continue
 		if re.search(r"(?m)^// (IGNORE_BACKEND|IGNORE_BACKEND_K2|IGNORE_NATIVE)[A-Z_]*: .*(NATIVE|ANY)", vText): leave("ignored on Native"); continue
-		if re.search(r"(?m)^// (DISABLE_NATIVE|LANGUAGE|FULL_JDK|WITH_REFLECT|JVM_TARGET|API_VERSION|ASSERTIONS_MODE)", vText): leave("directive"); continue
+		if re.search(r"(?m)^// DONT_TARGET_EXACT_BACKEND: .*NATIVE", vText): leave("ignored on Native"); continue
+		# A feature the compiler allows in its own tests only (`StrictEquals`).
+		if re.search(r"(?m)^// LANGUAGE:.*StrictEquals", vText): leave("test-only feature"); continue
+		vHasLanguage = re.search(r"(?m)^// LANGUAGE:", vText) is not None
+		if vHasLanguage != vLanguage: leave("a language feature" if vHasLanguage else "no language feature"); continue
+		if re.search(r"(?m)^// LANGUAGE:.*MultiPlatformProjects", vText): leave("MultiPlatformProjects"); continue
+		if re.search(r"(?m)^// (DISABLE_NATIVE|FULL_JDK|WITH_REFLECT|JVM_TARGET|API_VERSION)", vText): leave("directive"); continue
+		# Assertions on (`always-enable`) or off, as the suite runs them; not those of the JVM's own modes (`jvm`).
+		if re.search(r"(?m)^// ASSERTIONS_MODE: (?!always-)", vText): leave("directive"); continue
 		if re.search(r"@JsExport|@JsName|^import kotlin\.js\.", vText, re.M): leave("JavaScript"); continue
 		if re.search(r"TailCallOptimizationChecker|kotlin\.coroutines\.jvm|\bjava\.|@JvmStatic|@JvmField|@JvmOverloads|@JvmName|BACKEND_UNDER_TEST", vText): leave("JVM"); continue
 		vRelative = os.path.relpath(vPath, vSource)

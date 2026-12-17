@@ -1,0 +1,1 @@
+the order of a class's companion object and its superclass's: Kotlin/Native's JVM-like order with CompanionBlocks, its legacy order without, where ktc2 has one order of its own (PLAN.md 2.2, with the companion { } blocks' initialization)

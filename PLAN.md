@@ -42,9 +42,8 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 ## 1. Where it stands (2026-12-05)
 ---------------------------------------------------------------------------
 
-- **Last green push**: `b5c31067` (2026-12-05, every box test of one file): CI green on Linux, macOS, Windows, MSVC and
-  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`). Committed since and green locally (Windows,
-  clang, the whole suite): `dd49a9a8`, the box tests of several files.
+- **Last green push**: `033e6073` (2026-12-05, Kotlin 2.5.0): CI green on Linux, macOS, Windows, MSVC and
+  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`).
 - **Kotlin**: ktc2 follows `2.5.0`, the latest release (`gradle/libs.versions.toml`, since 2026-12-05).
 - **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
   standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.
@@ -55,7 +54,7 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
   | `integration` | whole programs: C interop, refused programs, Kotlin/Native's output, programs of modules | 53 programs |
   | `ktc2` | ktc2's own tests, a group for each of 11 topics | 167 |
   | `stdlib` | the standard library's tests, and Kotlin/Native's runtime tests | 180 and 17 |
-  | `box` | the Kotlin compiler's box tests (878 of them of several files) | 6,351, and 20 pending |
+  | `box` | the Kotlin compiler's box tests (949 of several files, 557 of a language feature) | 6,913, and 50 pending |
   | `modules` | the bundled libraries' own tests | 623 |
 
   Each `.skip` line states a difference, each `.pending` file why a test waits, each `.cycles` file a program that
@@ -74,11 +73,13 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 The objective (2026-11-18): every test of the Kotlin standard library, of each bundled kotlinx library, of the Kotlin
 compiler's box tests that Native runs, and of ktc2's own passes in C as on Kotlin/Native.
 
-### WHAT IS LEFT? (2026-12-05)
+### WHAT IS LEFT? (2026-12-06)
 
 | # | What | Size | Estimate |
 |---|---|---|---|
-| 1 | Box tests of a language option (`// LANGUAGE:`), the largest part left | 825 tests | 1 to 2 weeks |
+| 1 | Class initialization as Native's: `companion { }` blocks with the companion object, superclasses' companions first | 19 skipped, 5 pending | 1 day |
+| 1b | Value classes of the full feature: hierarchies (`abstract`, `sealed`, `open value class`), `lateinit`, a `Unit` field | 14 pending | 2 to 3 days |
+| 1c | Box tests of `MultiPlatformProjects` (`expect` and `actual` across modules), after item 2 | 221 tests | 2 to 3 days |
 | 2 | Box tests of several modules that need each module compiled apart | 14 pending | 1 to 2 days |
 | 3 | Suspend lambdas of `suspend inline` functions expanded in place | 2 skipped | 2 days |
 | 4 | Suspend functions marked apart from plain ones (`is SuspendFunctionN`, equality) | 2 skipped | 1 day |
@@ -109,9 +110,12 @@ out, `tests/integration/projects/kotlinx-serialization-guide`), but these:
 In since 2026-12-05: every box test of one file that every back end runs (5,050 outside coroutines, 425 of
 coroutines) and those of several files (`select_box.py --several`: 894 taken, 878 running). A test the compiler's
 suite leaves out on the JVM (`// IGNORE_BACKEND: JVM`), or meant for Native only (`// TARGET_BACKEND: NATIVE`), runs in
-C only. Pending (20, each with its reason in `tests/box/pending/`): 14 of several modules (item 2), four of Native's
-internal intrinsics (`@Volatile`, array elements), a reified type inferred with the JVM's `java.io.Serializable`, and
-an instance of an annotation class of the standard library.
+C only. Since 2026-12-06 those of a language feature too (`select_box.py --language`: 609 taken, 557 running), compiled
+with it, a group for each set of features. Pending (50, each with its reason in `tests/box/pending/`): 14 of several
+modules (item 2), 14 of full value classes (item 1b), 5 of the order of companion objects (item 1), six of Native's
+internal intrinsics (`@Volatile`, array elements), five of `Array<Nothing?>` that the JVM's front end refuses, four that
+declare an annotation in `kotlin.internal` (the suite moves each file to a package of its own), a reified type inferred
+with the JVM's `java.io.Serializable`, and an instance of an annotation class of the standard library.
 
 To take more: the clone (`git clone --depth 1 --filter=blob:none --sparse -b v2.5.0
 https://github.com/JetBrains/kotlin build/kotlin-src`, then `git sparse-checkout set compiler/testData/codegen/box` in
@@ -120,11 +124,19 @@ it), `python -I tools/select_box.py [--several] build/kotlin-src/compiler/testDa
 commit. A file that does not compile stops its whole group: look at the `error:` and `not supported yet` lines of the
 log first; `tools/box_one.sh <regex>` runs tests one by one with the installed tool.
 
-- [ ] **1. The tests of a language option** (`// LANGUAGE: +Feature`, 825): the harness passes the option to both
-  compilers (`-XXLanguage:+Feature`), `select_box.py` takes them. By feature: `MultiPlatformProjects` (216: `expect`
-  and `actual` across modules, which needs item 2 first), `NameBasedDestructuring` and its short form (about 200),
-  `ContextParameters` (133), `CompanionBlocks` (79), `CompanionExtensions` (68), `FullValueClasses` (42), then about
-  30 smaller ones. A feature that is not stable in Kotlin 2.5 may wait, the owner's to say.
+- [ ] **1. Class initialization as Kotlin/Native's** (`companionBlocksAndExtensions/initializers*`, 19 skipped;
+  `objects/companionObjectAccess`, 5 pending): the properties of `companion { }` blocks are now variables of the file,
+  initialized with it; Kotlin makes them with the class's companion object, in program order, on the class's first
+  use, and with `CompanionBlocks` (which ktc2 always has on) a class's companion after its superclass's and
+  superinterfaces'. A static initializer for each class, ensured where the companion is now.
+- [ ] **1b. Full value classes** (`FullValueClasses`, experimental in Kotlin 2.5; 14 pending): value classes that
+  extend `abstract`, `sealed` or `open` value classes (a struct cannot be extended: the root's layout with a tag, or
+  boxes), a `lateinit` one, one of a `Unit` property. The owner's to say whether before 1.0.
+- [ ] **1c. `MultiPlatformProjects`** (221 box tests: `expect` and `actual` across modules): after item 2.
+- [ ] **1d. The smaller ones of the language tests**: `IntrinsicConstEvaluation` folds `Enum.ENTRY.name` without
+  initializing the class (`evaluate/intrinsicConst/enumNameWithInit`, skipped); four tests that declare
+  `kotlin.internal.ImplicitIntegerCoercion` (pending: the suite would keep a `kotlin.*` file in its package, once for
+  the group).
 - [ ] **2. Each `// MODULE:` compiled as a module of its own** (14 pending): their modules declare the same names
   (`sameFileInSourceAndDependencies`, `klib/kt33411`, `fir/sourceBinarySource`...) or an `internal` member again
   (`bridges/internalMethodOverride*`). The harness writes a `module.ktc2.toml` for each module of the test, with its

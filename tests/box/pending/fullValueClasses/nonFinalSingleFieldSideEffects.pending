@@ -1,0 +1,1 @@
+Value classes that inherit from abstract, sealed or open value classes (FullValueClasses, experimental in Kotlin 2.5): ktc2's value classes are final structs.

@@ -204,13 +204,20 @@ internal class BodyBuilder(
 	/** A `suspend` function whose result is `Unit`: it returns the Unit object, which is what its continuation is given. */
 	private var mReturnsUnitObject = false
 
+	/** True while the call of an `assert` is lowered, under the test of whether assertions are on. */
+	private var mInAssert = false
+
 	// ==================
 	// MARK: Entry points
 	// ==================
 
 	/** Body of a unit initializer: assigns each global its startup value, in declaration order. */
 	fun buildGlobalInitializer(inValues: List<Pair<KGlobal, IrExpression>>) {
-		for ((vGlobal, vValue) in inValues) mBlock += KGlobalSet(vGlobal, coerce(lowerRhs(vValue), vGlobal.type))
+		for ((vGlobal, vValue) in inValues) {
+			// An initializer that never gives a value (`val x: String = run { throw ... }`) is only evaluated.
+			val vLowered = lowerRhs(vValue)
+			if (vValue.type.isNothing() || vLowered.type == KNothingType) discard(vLowered) else mBlock += KGlobalSet(vGlobal, coerce(vLowered, vGlobal.type))
+		}
 	}
 
 	/** Startup of an enum class: gives each entry its name and ordinal, then runs its constructor. */
@@ -924,7 +931,7 @@ internal class BodyBuilder(
 			}
 		}
 		val vBindings = vCaptures.mapIndexed { vIndex, vCapture -> Binding(vCapture.declaration, vCaptureFields[vIndex], vCapture.cell, vCapture.invoke) }
-		referenceTarget(inElement)?.let { mImporter.registerReference(vClass, it, vCaptureFields.toList(), inSam?.classOrNull?.owner) }
+		referenceTarget(inElement, inFunction)?.let { mImporter.registerReference(vClass, it, vCaptureFields.toList(), inSam?.classOrNull?.owner) }
 		val vLambdas = HashMap(vSet.lambdas)
 		val vSubst = mSubst
 		mImporter.later {
@@ -3072,6 +3079,19 @@ internal class BodyBuilder(
 
 	private fun lowerCall(inCall: IrCall): KExpr {
 		var vCallee = mImporter.sourceOf(inCall.symbol.owner)
+		// `assert(...)` evaluates nothing, its arguments included, unless assertions are on (`-ea`), as on Kotlin/Native and
+		// the JVM: the whole call is under the C test of `KTC2_ASSERTIONS`.
+		if (!mInAssert && vCallee.name.asString() == "assert" && vCallee.kotlinFqName.asString() == "kotlin.assert") {
+			val vOn = KIntrinsic("cExpr", emptyList(), KPrimType(KPrim.BOOLEAN), isPure = true).also { it.template = "KTC2_ASSERTIONS_ON" }
+			mInAssert = true
+			val vChecked = try {
+				inBlock { discard(lowerCall(inCall)) }
+			} finally {
+				mInAssert = false
+			}
+			mBlock += KIf(vOn, vChecked, emptyList())
+			return KUnitValue
+		}
 		// The getter of an atomicfu atomic property reads its field, which holds the atomic in place (as the atomicfu
 		// plugin makes it): what is read from it is the atomic itself, inside its owner.
 		atomicFieldRead(inCall, vCallee)?.let { return it }
@@ -3427,7 +3447,7 @@ internal class BodyBuilder(
 		val vSamClass = inSam?.classOrNull?.owner
 		if (vSamClass != null) mImporter.registerSam(vClass, vInvoke, vSamClass, mImporter.argumentsOf(closed(inSam))) else mImporter.registerClosure(vClass, vInvoke)
 		val vBindings = vCaptures.mapIndexed { vIndex, vCapture -> Binding(vCapture.declaration, vClass.fields[vIndex], vCapture.cell, vCapture.invoke) }
-		referenceTarget(inElement)?.let { mImporter.registerReference(vClass, it, vClass.fields.toList(), inSam?.classOrNull?.owner) }
+		referenceTarget(inElement, inFunction)?.let { mImporter.registerReference(vClass, it, vClass.fields.toList(), inSam?.classOrNull?.owner) }
 		val vSubst = mSubst
 		mImporter.later { BodyBuilder(mImporter, vInvoke, inFunction, mFile, vSubst).buildClosure(vBindings, inSelf, vLambdas) }
 
@@ -3442,9 +3462,15 @@ internal class BodyBuilder(
 		return vObject to vInvoke
 	}
 
-	/** The function a closure made for [inElement] refers to, when it is a function reference given as a function type. */
-	private fun referenceTarget(inElement: IrElement): IrFunction? =
-		(inElement as? IrRichFunctionReference)?.reflectionTargetSymbol?.owner
+	/**
+	 * The function a closure [inFunction] made for [inElement] refers to: the target of a function reference given as a
+	 * function type, the getter or setter of a property reference (`::top`, `x::name`, with its bound values).
+	 */
+	private fun referenceTarget(inElement: IrElement, inFunction: IrFunction): IrFunction? = when (inElement) {
+		is IrRichFunctionReference -> inElement.reflectionTargetSymbol?.owner
+		is IrRichPropertyReference -> (inElement.reflectionTargetSymbol?.owner as? IrProperty)?.let { if (inFunction == inElement.setterFunction) it.setter else it.getter }
+		else -> null
+	}
 
 	/** `::function`, `value::method`: a closure object forwarding to the function, holding the bound receiver if any. */
 	/**
@@ -3458,7 +3484,7 @@ internal class BodyBuilder(
 		val vMethod = vInterface.declarations.filterIsInstance<IrSimpleFunction>().singleOrNull { it.modality == org.jetbrains.kotlin.descriptors.Modality.ABSTRACT }
 			?: return fail(inConversion, vWhat)
 		val vSubst = classParameters(vInterface).map { it.symbol }.zip(mImporter.argumentsOf(vType)).toMap()
-		val vParameters = vMethod.parameters.filter { it.kind == IrParameterKind.Regular || it.kind == IrParameterKind.ExtensionReceiver }.map { mImporter.close(it.type, vSubst) }
+		val vParameters = vMethod.parameters.filter { it.kind == IrParameterKind.Context || it.kind == IrParameterKind.Regular || it.kind == IrParameterKind.ExtensionReceiver }.map { mImporter.close(it.type, vSubst) }
 		val vReturn = mImporter.close(vMethod.returnType, vSubst)
 		// A suspend member (`fun interface Print { suspend fun print(...) }`) takes the continuation last and returns its result
 		// or COROUTINE_SUSPENDED, as every suspend function here; the function value is then a suspend one, a FunctionN of

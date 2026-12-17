@@ -150,6 +150,15 @@ A dependency is one of:
 
 The standard library is a module too (`modules/stdlib`). Every program has it without naming it.
 
+A module can turn on a feature of the language that Kotlin still keeps behind an option:
+
+```toml
+language = ["+ContextParameters", "+CallableReferencesToContextual"]
+```
+
+Each entry is passed to the Kotlin compiler as `-XXLanguage:<entry>`. ktc2 always has companion blocks, companion
+extensions, collection literals and full value classes on.
+
 Every compilation writes a `CMakeLists.txt` next to the generated C, and a module can bring a CMake
 file of its own.
 
