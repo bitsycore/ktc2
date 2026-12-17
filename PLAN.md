@@ -43,7 +43,7 @@ No known leak (2026-11-22): a library's cycle is never left as an accepted leak.
 ---------------------------------------------------------------------------
 
 - **Last green push**: `033e6073` (2026-12-05, Kotlin 2.5.0): CI green on Linux, macOS, Windows, MSVC and
-  AddressSanitizer on Linux (`gh run list --repo bitsycore/KotlinToC`).
+  AddressSanitizer on Linux (`gh run list --repo bitsycore/ktc2`).
 - **Kotlin**: ktc2 follows `2.5.0`, the latest release (`gradle/libs.versions.toml`, since 2026-12-05).
 - **The owner's focus** (2026-12-04): finish Kotlin and kotlinx: every test of the Kotlin compiler (box), of the
   standard library and of the bundled kotlinx libraries passing. Section 2 is that, in order; sections 3 to 6 wait.

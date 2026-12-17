@@ -1722,7 +1722,7 @@ not say. Start with `git pull`.
 
 **(Earlier, the Mac, 2026-11-16 afternoon; done since.)** The push of `ec18f49` went out without
 the whole suite having run on its last changes: read its CI run first (`gh run list --repo
-bitsycore/KotlinToC`, then `gh run view <id> --log-failed`). The whole suite (1037 tests) was
+bitsycore/ktc2`, then `gh run view <id> --log-failed`). The whole suite (1037 tests) was
 green on the Mac with everything up to Native's `NumberConverter`; what came after it (Kotlin/
 Native's Unicode code and tables, the fragment levels of `K2Frontend.kt` that compile them,
 distinct C names for private declarations of one name in two files, the time of each step in
@@ -1766,7 +1766,7 @@ programs alone take about 2 minutes. AddressSanitizer is clean on every program 
 CI job's last step).
 
 **The CI job** (`.github/workflows/test.yml`, on every push; see it with
-`gh run list --repo bitsycore/KotlinToC`) runs the suite on Linux, macOS and Windows:
+`gh run list --repo bitsycore/ktc2`) runs the suite on Linux, macOS and Windows:
 - the suite passes on all three since `c556bea` (2026-11-13, late). What Linux needed: the
   GNU C library declares `FILE` under a private name first (`__FILE`), and the bindings kept
   the first name of a type; and `stdin`, `stdout`, `stderr` are variables there, which met

@@ -940,7 +940,7 @@ names `core/commonMain/Buffer.kt` and `bytestring/commonMain/ByteString.kt` alik
 character), which takes the `.kt` and `.def` files it matches, and a line that starts with `!` leaves out
 what the lines before it took (kotlinx-io's list is six patterns). So a module is a small directory
 (its file, its list, ktc2's own files), usable by its place in a git repository like any other
-(`https://github.com/bitsycore/KotlinToC.git#modules/kotlinx-io@<tag>`), and a program may ask for
+(`https://github.com/bitsycore/ktc2.git#modules/kotlinx-io@<tag>`), and a program may ask for
 another version of the library (`dependencies = ["kotlinx-io@0.10.0"]`): ktc2 warns that the module's
 list and its own files were written for its `version`, and that version's sources may differ (0.9.2
 of kotlinx-io does). The Gradle build reads the `jvm` of each module for the suite's JVM side.
