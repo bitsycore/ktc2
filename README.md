@@ -23,6 +23,33 @@ fun main() {
 }
 ```
 
+`map`, `filter` and `sumOf` become plain loops, the range and the lists live in the stack frame, and no lambda
+object is made. Each `Point` is still an object on the heap, with a reference count.
+
+One annotation of the [`ktc2.` package](#what-it-adds-the-ktc2-package) makes it a plain C value instead. The
+program stays the same Kotlin, and on the JVM the annotation does nothing:
+
+```kotlin
+import ktc2.Struct
+
+@Struct
+data class Point(val x: Int, val y: Int)
+```
+
+```c
+typedef struct kt_Point {
+	int32_t x;
+	int32_t y;
+} kt_Point;
+```
+
+The list is then an `ArrayList` of `kt_Point`, holding the points themselves:
+
+| `Point` | Heap allocations | Retains | Releases |
+|---|---|---|---|
+| a class | 8 | 10 | 68 |
+| `@Struct` | 3 (the lists' arrays) | 2 | 20 |
+
 ## Quick start
 
 Build the tool:
